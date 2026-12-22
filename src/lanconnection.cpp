@@ -1,4 +1,5 @@
 #include "lanconnection.hpp"
+#include "logging/logger.hpp"
 
 #include <arpa/inet.h>
 #include <fcntl.h>
@@ -17,6 +18,8 @@ std::optional<std::thread> lanconnection::con_w = std::nullopt;
 SOCKET lanconnection::hsock = -1;
 
 int lanconnection::start() {
+  pt::network::mgr::event::trigger(pt::logging::logger::type::INFO,
+                                   "Starting LAN Listener");
   struct sockaddr_in addr;
 
   bzero(&addr, sizeof(addr));
@@ -48,10 +51,13 @@ int lanconnection::start() {
       return 5;
     }
 
+    pt::network::mgr::event::trigger(pt::logging::logger::type::SUCCESS,
+                                     "Started LAN Listener");
     // Add try catch and event log
     lanconnection::con_w = std::thread(&lanconnection::con_handler);
   } else {
-    // Add warning event here
+    pt::network::mgr::event::trigger(pt::logging::logger::type::WARNING,
+                                     "LAN listener already running");
     return 1;
   }
 
@@ -110,8 +116,15 @@ lanconnection::lanconnection(pt::linkcode lc) {
   }
 
   if (connect(this->sock, (const struct sockaddr *)&addr, addr_l) == -1) {
+    this->set_state(ERROR);
+    mgr::event::trigger(
+        logging::logger::ERROR,
+        std::format(
+            "Connect 0x{:X} failed to initialize, failed to connect to {}",
+            this->id, inet_ntoa(addr.sin_addr)));
     throw 2;
   }
 
   lanconnection::handshake<false>(this->sock);
+  this->set_state(CONNECTED);
 }
